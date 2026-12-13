@@ -1,11 +1,30 @@
 [project]
-name = "agent"
+name = "datapilot-ai"
 version = "0.1.0"
-description = "Add your description here"
+description = "DataPilot AI - Dynamic schema-aware multi-agent database analyst"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "asyncpg>=0.30,<1.0",
     "fastapi>=0.115,<1.0",
-    "uvicorn[standard]>=0.30,<1.0"
-
+    "httpx>=0.27,<1.0",
+    "mcp>=1.2,<2.0",
+    "psycopg[binary]>=3.2,<4.0",
+    "pydantic-settings>=2.6,<3.0",
+    "pymssql>=2.3,<3.0",
+    "sqlalchemy[asyncio]>=2.0,<3.0",
+    "sqlglot>=25.0,<28.0",
+    "uvicorn[standard]>=0.30,<1.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<10.0",
+    "pytest-asyncio>=0.24,<2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["src/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
