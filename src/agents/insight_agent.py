@@ -1,11 +1,15 @@
 """Insight & Response Agent node: generates grounded narrative and UI chart spec."""
 
 import json
+import logging
 from typing import Any
 
+from src.agents.logging_utils import log_agent_done, log_agent_start
 from src.agents.prompts import INSIGHT_AGENT_SYSTEM_PROMPT
 from src.agents.state import AgentState, AgentTraceItem, InsightResponseOutput
 from src.services.llm_service import AsyncOpenAIService
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_chart_payload(
@@ -69,13 +73,29 @@ async def run_insight_response_node(
     llm: AsyncOpenAIService,
 ) -> dict[str, Any]:
     """Synthesize final answer, evidence citations, and chart spec for the UI."""
-    trace = list(state.get("trace") or [])
+    step_num = int(state.get("step_count", 0)) + 1
     query_result = state.get("query_result")
+    started_at = log_agent_start(
+        logger,
+        step_num=step_num,
+        agent_name="insight_response",
+        detail=f"has_result={query_result is not None}",
+    )
 
-    # If SQL validation or execution failed after bounded retries, return safe failure explanation.
+    trace = list(state.get("trace") or [])
+
     if not query_result:
         validation_errors = (state.get("validation_result") or {}).get("errors") or []
         err_msg = state.get("error_state") or "; ".join(validation_errors) or "Unable to produce a valid read-only query."
+        log_agent_done(
+            logger,
+            step_num=step_num,
+            agent_name="insight_response",
+            started_at=started_at,
+            status="FAILED",
+            detail=f"error={err_msg}",
+            level=logging.WARNING,
+        )
         trace.append(
             AgentTraceItem(
                 step="insight_response",
@@ -92,7 +112,7 @@ async def run_insight_response_node(
                 None,
             ),
             "trace": trace,
-            "step_count": int(state.get("step_count", 0)) + 1,
+            "step_count": step_num,
         }
 
     rows = query_result.get("rows") or []
@@ -137,6 +157,14 @@ async def run_insight_response_node(
 
     chart_spec = _normalize_chart_payload(insight, query_result)
 
+    log_agent_done(
+        logger,
+        step_num=step_num,
+        agent_name="insight_response",
+        started_at=started_at,
+        detail=f"chart_type={chart_spec['chart_type']} | findings={len(insight.key_findings)}",
+    )
+
     trace.append(
         AgentTraceItem(
             step="insight_response",
@@ -155,5 +183,5 @@ async def run_insight_response_node(
         "citations_or_evidence": citations,
         "chart_spec": chart_spec,
         "trace": trace,
-        "step_count": int(state.get("step_count", 0)) + 1,
+        "step_count": step_num,
     }

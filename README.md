@@ -22,7 +22,7 @@ FastAPI backend (`:5000`), generic Relational DB MCP server (`:2000`), and LangG
 
 ## Run locally
 
-1. Add `OPENAI_API_KEY` (and optional settings) in `src/.env` (see `.env.example`).
+1. Set `OPENAI_API_KEY` (and optional settings) in `src/.env`.
 2. Start both FastAPI (`:5000`) and MCP server (`:2000`):
 
 ```powershell
@@ -46,3 +46,13 @@ Visit `http://localhost:3000`.
 ```powershell
 .\.venv\Scripts\pytest.exe src/tests -v
 ```
+
+## Docker Compose (UI + FastAPI + MCP)
+
+```powershell
+docker compose up --build
+```
+
+- Frontend UI: `http://localhost:3000`
+- FastAPI API: `http://localhost:5000` (`http://localhost:5000/docs`)
+- MCP Server: `http://localhost:2000/mcp` (`http://localhost:2000/health`)

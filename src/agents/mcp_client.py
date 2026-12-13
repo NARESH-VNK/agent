@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -88,9 +89,17 @@ class MCPToolBridge:
     async def call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         """Invoke a named MCP tool with typed arguments and return parsed JSON dict."""
         args = arguments or {}
+        transport = "http:2000" if self._session is not None else "in-process"
+        started = time.perf_counter()
+        logger.info("[MCP:CALL] tool=%s | transport=%s", tool_name, transport)
+
         if self._session is not None:
             result = await self._session.call_tool(tool_name, args)
-            return _parse_mcp_call_result(result)
+            parsed = _parse_mcp_call_result(result)
+        else:
+            raw = await self._inprocess.call_tool(tool_name, args)
+            parsed = _parse_mcp_call_result(raw)
 
-        raw = await self._inprocess.call_tool(tool_name, args)
-        return _parse_mcp_call_result(raw)
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+        logger.info("[MCP:DONE] tool=%s | %.1f ms | ok=%s", tool_name, elapsed_ms, parsed.get("ok", True))
+        return parsed

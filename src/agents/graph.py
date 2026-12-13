@@ -1,11 +1,14 @@
 """LangGraph StateGraph orchestrating the controlled multi-agent SQL analyst workflow."""
 
+import logging
+import time
 from functools import partial
 from typing import Any, Literal
 
 from langgraph.graph import END, START, StateGraph
 
 from src.agents.insight_agent import run_insight_response_node
+from src.agents.logging_utils import log_route
 from src.agents.mcp_client import MCPToolBridge
 from src.agents.planning_agent import run_query_planning_node
 from src.agents.schema_agent import run_schema_understanding_node
@@ -20,17 +23,23 @@ from src.agents.validation_agent import run_data_validation_node
 from src.config import settings
 from src.services.llm_service import AsyncOpenAIService, llm_service
 
+logger = logging.getLogger(__name__)
+
 
 def _route_after_supervisor(
     state: AgentState,
 ) -> Literal["schema_understanding", "sql_generation", "__end__"]:
     route = state.get("route")
     if state.get("status") in {"failed", "clarification_needed", "rejected"}:
+        log_route(logger, from_node="supervisor", to_node="END", reason=str(state.get("status")))
         return "__end__"
     if route == "simple_query":
+        log_route(logger, from_node="supervisor", to_node="sql_generation", reason="simple_query")
         return "sql_generation"
     if route == "full_analysis":
+        log_route(logger, from_node="supervisor", to_node="schema_understanding", reason="full_analysis")
         return "schema_understanding"
+    log_route(logger, from_node="supervisor", to_node="END", reason=f"route={route}")
     return "__end__"
 
 
@@ -38,7 +47,9 @@ def _route_after_planning(
     state: AgentState,
 ) -> Literal["sql_generation", "__end__"]:
     if state.get("status") == "clarification_needed":
+        log_route(logger, from_node="query_planning", to_node="END", reason="clarification_needed")
         return "__end__"
+    log_route(logger, from_node="query_planning", to_node="sql_generation", reason="plan_ready")
     return "sql_generation"
 
 
@@ -47,12 +58,20 @@ def _route_after_sql_validation(
 ) -> Literal["mcp_execution", "sql_generation", "insight_response"]:
     validation = state.get("validation_result") or {}
     if validation.get("is_valid"):
+        log_route(logger, from_node="sql_validation", to_node="mcp_execution", reason="ast_valid")
         return "mcp_execution"
     if (
         int(state.get("sql_retries", 0)) <= settings.MAX_SQL_CORRECTION_RETRIES
         and int(state.get("step_count", 0)) < settings.MAX_AGENT_STEPS
     ):
+        log_route(
+            logger,
+            from_node="sql_validation",
+            to_node="sql_generation",
+            reason=f"retry={state.get('sql_retries', 0)}",
+        )
         return "sql_generation"
+    log_route(logger, from_node="sql_validation", to_node="insight_response", reason="retries_exhausted")
     return "insight_response"
 
 
@@ -64,8 +83,16 @@ def _route_after_execution(
             int(state.get("sql_retries", 0)) <= settings.MAX_SQL_CORRECTION_RETRIES
             and int(state.get("step_count", 0)) < settings.MAX_AGENT_STEPS
         ):
+            log_route(
+                logger,
+                from_node="mcp_execution",
+                to_node="sql_generation",
+                reason=f"exec_error_retry={state.get('sql_retries', 0)}",
+            )
             return "sql_generation"
+        log_route(logger, from_node="mcp_execution", to_node="insight_response", reason="exec_error_exhausted")
         return "insight_response"
+    log_route(logger, from_node="mcp_execution", to_node="data_validation", reason="rows_returned")
     return "data_validation"
 
 
@@ -79,7 +106,14 @@ def _route_after_data_validation(
         and int(state.get("result_retries", 0)) <= settings.MAX_RESULT_RETRIES
         and int(state.get("step_count", 0)) < settings.MAX_AGENT_STEPS
     ):
+        log_route(
+            logger,
+            from_node="data_validation",
+            to_node="sql_generation",
+            reason=f"result_retry={state.get('result_retries', 0)}",
+        )
         return "sql_generation"
+    log_route(logger, from_node="data_validation", to_node="insight_response", reason="validated")
     return "insight_response"
 
 
@@ -186,7 +220,26 @@ async def run_analysis_workflow(
         "trace": [],
     }
 
+    started = time.perf_counter()
+    logger.info(
+        "[WORKFLOW] START | variant=%s | dialect=%s | catalog_v=%d | question=%r",
+        database_variant,
+        database_dialect,
+        catalog_version,
+        question[:120],
+    )
+
     async with bridge.session() as active_bridge:
         compiled = build_analyst_graph(llm=llm, mcp=active_bridge)
         final_state: dict[str, Any] = await compiled.ainvoke(initial_state)
-        return final_state  # type: ignore[return-value]
+
+    total_ms = round((time.perf_counter() - started) * 1000, 1)
+    logger.info(
+        "[WORKFLOW] END (%.1f ms) | status=%s | total_steps=%d | sql_retries=%d | result_retries=%d",
+        total_ms,
+        final_state.get("status", "unknown"),
+        final_state.get("step_count", 0),
+        final_state.get("sql_retries", 0),
+        final_state.get("result_retries", 0),
+    )
+    return final_state  # type: ignore[return-value]

@@ -1,6 +1,7 @@
 """In-memory connection cache and lifecycle manager (no disk/DB persistence)."""
 
 import asyncio
+import logging
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ from src.relationdb.models import (
 from src.relationdb.registry import ConnectorRegistry
 from src.relationdb.sql_safety import SQLSafetyValidator
 from src.relationdb.validator import parse_and_validate_connection_url
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -82,6 +85,12 @@ class InMemoryRelationDBManager:
             connection_url,
             requested_variant=variant,
         )
+        logger.info(
+            "[DB:CONNECT] Validated variant=%s | dialect=%s | target=%s",
+            credentials.variant.value,
+            credentials.dialect,
+            credentials.redacted_url,
+        )
         connector = ConnectorRegistry.create(credentials)
 
         try:
@@ -92,6 +101,14 @@ class InMemoryRelationDBManager:
         except Exception:
             await connector.close()
             raise
+
+        logger.info(
+            "[DB:CACHED] variant=%s | tables=%d | schemas=%d | latency_ms=%.1f",
+            credentials.variant.value,
+            len(catalog.tables),
+            len(catalog.schemas),
+            health.latency_ms,
+        )
 
         now = datetime.now(timezone.utc)
         entry = CachedConnectionEntry(
@@ -181,6 +198,7 @@ class InMemoryRelationDBManager:
             self._active = None
         if previous is None:
             return False
+        logger.info("[DB:DISCONNECT] Clearing cached connection (%s)", previous.connector.redacted_url)
         await previous.connector.close()
         return True
 

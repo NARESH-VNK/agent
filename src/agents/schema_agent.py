@@ -1,12 +1,16 @@
 """Schema Understanding Agent node: selects candidate tables and probes distinct values via MCP."""
 
 import json
+import logging
 from typing import Any
 
+from src.agents.logging_utils import log_agent_done, log_agent_start
 from src.agents.mcp_client import MCPToolBridge
 from src.agents.prompts import SCHEMA_AGENT_SYSTEM_PROMPT
 from src.agents.state import AgentState, AgentTraceItem, SchemaUnderstandingOutput
 from src.services.llm_service import AsyncOpenAIService
+
+logger = logging.getLogger(__name__)
 
 
 async def run_schema_understanding_node(
@@ -16,6 +20,14 @@ async def run_schema_understanding_node(
     mcp: MCPToolBridge,
 ) -> dict[str, Any]:
     """Identify relevant tables/columns and fetch distinct sample values for filter accuracy."""
+    step_num = int(state.get("step_count", 0)) + 1
+    started_at = log_agent_start(
+        logger,
+        step_num=step_num,
+        agent_name="schema_understanding",
+        detail=f"dialect={state.get('database_dialect')}",
+    )
+
     tools_called: list[str] = []
     trace = list(state.get("trace") or [])
     schema_context = state.get("schema_context") or {}
@@ -54,6 +66,17 @@ async def run_schema_understanding_node(
         if uncertainty not in assumptions:
             assumptions.append(uncertainty)
 
+    log_agent_done(
+        logger,
+        step_num=step_num,
+        agent_name="schema_understanding",
+        started_at=started_at,
+        detail=(
+            f"selected_tables={selection.selected_tables} | "
+            f"probed_columns={list(distinct_samples.keys())} | tools={tools_called}"
+        ),
+    )
+
     trace.append(
         AgentTraceItem(
             step="schema_understanding",
@@ -68,5 +91,5 @@ async def run_schema_understanding_node(
         "distinct_samples": distinct_samples,
         "assumptions": assumptions,
         "trace": trace,
-        "step_count": int(state.get("step_count", 0)) + 1,
+        "step_count": step_num,
     }
