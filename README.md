@@ -1,36 +1,45 @@
-# DataPilot AI — Relational DB Connection Cache & MCP Server
+# DataPilot AI — Dynamic Multi-Agent Relational Database Analyst
 
-Step 1 backend implementation: validates cloud relational database connection strings, caches the validated connection in memory until service restart, and runs a separate generic Relational DB MCP server on port `2000`.
+FastAPI backend (`:5000`), generic Relational DB MCP server (`:2000`), and LangGraph multi-agent analyst powered by Async OpenAI.
 
-## Allowed Database Variants (Strict)
+## Supported Database Variants
 
-Only these three cloud-hosted variants are accepted:
-
-1. **PostgreSQL** (cloud-hosted) — `postgresql://...` / `postgres://...`
-2. **Supabase** (cloud-hosted PostgreSQL) — e.g. `postgresql://postgres:<password>@db.<ref>.supabase.co:5432/postgres`
-3. **Microsoft SQL Server** (cloud-hosted) — `mssql://...` / `sqlserver://...`
-
-All other variants (MySQL, SQLite, Oracle, MongoDB, local hosts by default) are rejected.
+1. **Supabase** (`supabase`) — Pooler (`*.pooler.supabase.com:5432` or `:6543`) or direct PostgreSQL
+2. **PostgreSQL** (`postgresql`) — Cloud-hosted or local (`localhost`)
+3. **Microsoft SQL Server** (`mssql`) — Cloud-hosted or local (`localhost`)
 
 ## Project Layout (`src/`)
 
-- `src/relationdb/`: Connection string validation, abstract `BaseRelationalConnector`, `PostgresRelationalConnector`, `SQLServerRelationalConnector`, `ConnectorRegistry`, SQLGlot AST safety validator, schema catalog, and in-memory connection cache
-- `src/mcp/`: Separate FastMCP server on port `2000` exposing generic relational DB tools (`test_connection`, `get_database_overview`, `list_schemas`, `list_tables`, `describe_table`, `get_primary_keys`, `get_foreign_keys`, `get_unique_constraints`, `get_check_constraints`, `get_indexes`, `get_table_stats`, `preview_table`, `profile_table`, `search_schema`, `get_relationships`, `refresh_schema`, `validate_sql`, `explain_query`, `execute_readonly_sql`, `get_query_results`, `get_connection_status`)
-- `src/routers/`: FastAPI HTTP routes (`/health`, `/api/v1/relationdb/*`)
-- `src/services/`: Class-based service integrations (`RelationDBService`)
-- `src/helpers/`: Service helpers (`RelationDBHelper`)
-- `src/schemas/`: Pydantic request/response models
-- `src/utils/`: Secret-redaction utilities
-- `src/core/`: Configuration, exceptions, and secret-redacting logging
+- `src/config.py`: Single configuration file loading strictly from `src/.env`
+- `src/relationdb/`: Connection URL validator, abstract `BaseRelationalConnector`, `PostgresRelationalConnector`, `SQLServerRelationalConnector`, `ConnectorRegistry`, `SQLSafetyValidator` (SQLGlot AST), `SchemaCatalog`, and `InMemoryRelationDBManager`
+- `src/mcp/`: Separate FastMCP server on port `2000` exposing 28 generic, schema-agnostic relational DB tools (`src/mcp/tools/*`)
+- `src/agents/`: LangGraph multi-agent workflow (`supervisor`, `schema_understanding`, `query_planning`, `sql_generation`, `sql_validation`, `mcp_execution`, `data_validation`, `insight_response`) + MCP Streamable HTTP bridge (`mcp_client.py`)
+- `src/routers/`: FastAPI routes (`/health`, `/api/v1/relationdb/*`, `/api/v1/analyst/*`)
+- `src/services/`: Class-based integrations (`RelationDBService`, `AnalystService`, `AsyncOpenAIService`)
+- `src/helpers/`: Service helpers (`RelationDBHelper`, `AnalystHelper`)
+- `src/schemas/`: Pydantic request/response models (including 3-panel UI contract: `answer_panel`, `sql_panel`, `insight_diagram_panel`)
+- `src/tests/`: Pytest suite
 
 ## Run locally
+
+1. Add `OPENAI_API_KEY` (and optional settings) in `src/.env` (see `.env.example`).
+2. Start both FastAPI (`:5000`) and MCP server (`:2000`):
 
 ```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-- FastAPI API: `http://localhost:5000` (Swagger docs at `http://localhost:5000/docs`)
-- MCP server: `http://localhost:2000/mcp` (Health check at `http://localhost:2000/health`)
+3. Start the Frontend UI (in a second terminal):
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Visit `http://localhost:3000`.
+
+4. Connect a database (`POST /api/v1/relationdb/connect` or via the UI), then ask questions (`POST /api/v1/analyst/ask`).
 
 ## Tests
 

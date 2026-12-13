@@ -18,6 +18,7 @@ class HealthResponse(BaseModel):
     mcp_port: int
     connection_cached: bool
     cached_variant: RelationalDBVariant | None = None
+    openai_configured: bool = False
 
 
 class ErrorResponse(BaseModel):

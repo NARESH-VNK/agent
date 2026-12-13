@@ -31,6 +31,8 @@ def create_mcp_server(manager: InMemoryRelationDBManager | None = None) -> FastM
         host=settings.MCP_HOST,
         port=settings.MCP_PORT,
         streamable_http_path=settings.MCP_PATH,
+        stateless_http=True,
+        json_response=True,
         log_level=settings.LOG_LEVEL.upper(),  # type: ignore[arg-type]
     )
 

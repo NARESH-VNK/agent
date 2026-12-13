@@ -47,3 +47,8 @@ class NotFoundError(AppError):
 class SQLSafetyError(AppError):
     status_code = status.HTTP_400_BAD_REQUEST
     error_code = "sql_safety_violation"
+
+
+class ConfigurationError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    error_code = "configuration_error"

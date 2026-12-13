@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -151,6 +151,7 @@ activemq-data/
 
 # Environments
 .env
+src/.env
 .envrc
 .venv
 env/
@@ -158,6 +159,15 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Next.js / Frontend build & dependencies
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/tsconfig.tsbuildinfo
+frontend/next-env.d.ts
+frontend/.env*
+!frontend/.env.example
 
 # Conda environments
 conda-meta/

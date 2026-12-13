@@ -5,7 +5,12 @@ from functools import lru_cache
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 
 class Settings(BaseSettings):
@@ -17,6 +22,18 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Prioritize src/.env over stale OS environment variables while keeping init kwargs highest.
+        return (init_settings, dotenv_settings, env_settings, file_secret_settings)
 
     APP_NAME: str = "DataPilot AI"
     APP_VERSION: str = "0.1.0"
@@ -39,6 +56,19 @@ class Settings(BaseSettings):
 
     # Optional default connection URL preloaded into memory at startup (leave blank for UI-only connect)
     DEFAULT_CONNECTION_URL: str | None = None
+
+    # Async OpenAI configuration (loaded from src/.env)
+    OPENAI_API_KEY: str | None = None
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    OPENAI_TEMPERATURE: float = 0.0
+    OPENAI_TIMEOUT_SECONDS: float = 30.0
+    OPENAI_MAX_RETRIES: int = 2
+
+    # Multi-agent workflow bounds
+    MAX_SQL_CORRECTION_RETRIES: int = 2
+    MAX_RESULT_RETRIES: int = 1
+    MAX_AGENT_STEPS: int = 12
+    MAX_CHAT_HISTORY_ITEMS: int = 50
 
     # Cloud & local relational DB safety and execution limits
     ALLOW_LOCAL_DB_HOSTS: bool = True

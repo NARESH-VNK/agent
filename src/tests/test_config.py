@@ -30,3 +30,12 @@ def test_settings_reads_workspace_src_env_without_error() -> None:
     cfg = Settings()
     assert isinstance(cfg.CORS_ORIGINS, list)
     assert cfg.model_config.get("env_file") == "src/.env"
+
+
+def test_dotenv_overrides_stale_os_env(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-stale-os-env-key")
+    custom_env = tmp_path / "override.env"
+    custom_env.write_text('OPENAI_API_KEY="sk-fresh-dotenv-key"\n', encoding="utf-8")
+
+    cfg = Settings(_env_file=custom_env)
+    assert cfg.OPENAI_API_KEY == "sk-fresh-dotenv-key"
